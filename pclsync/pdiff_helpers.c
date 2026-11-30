@@ -10,6 +10,7 @@
 
 #include "pdiff_helpers.h"
 #include "plibs.h"   /* psync_get_result_cell, pdbg_assert */
+#include "psettings.h" /* PSYNC_API_HOST_US/EU, PSYNC_LOCATIONID_US/EU */
 
 /* ------------------------------------------------------------------ */
 /* Local bind macros (mirror those in pdiff.c)                         */
@@ -173,3 +174,45 @@ int pdiff_bind_meta(psync_sql_res *res, const binresult *meta, int off) {
 #undef bind_opt_str
 #undef bind_opt_num
 #undef bind_opt_double
+
+/* ------------------------------------------------------------------ */
+/* login error fallback & region helpers                               */
+/* ------------------------------------------------------------------ */
+
+pdiff_login_action_t pdiff_login_error_action(uint64_t result,
+                                              int used_digest,
+                                              int used_user_pass,
+                                              int usessl,
+                                              int tried_alt_region) {
+  if (result == 2237)
+    return PDIFF_LOGIN_ACTION_RETRY_PLAIN;
+
+  if (result == 2000 && used_user_pass) {
+    if (used_digest) {
+      if (usessl)
+        return PDIFF_LOGIN_ACTION_RETRY_PLAIN;
+      return PDIFF_LOGIN_ACTION_NONE;
+    }
+    if (!tried_alt_region)
+      return PDIFF_LOGIN_ACTION_RETRY_ALT_REGION;
+  }
+
+  return PDIFF_LOGIN_ACTION_NONE;
+}
+
+const char *pdiff_alt_apiserver(const char *current_apiserver,
+                                uint32_t *alt_locationid) {
+  if (!current_apiserver)
+    return NULL;
+  if (!strcmp(current_apiserver, PSYNC_API_HOST_EU)) {
+    if (alt_locationid)
+      *alt_locationid = PSYNC_LOCATIONID_US;
+    return PSYNC_API_HOST_US;
+  }
+  if (!strcmp(current_apiserver, PSYNC_API_HOST_US)) {
+    if (alt_locationid)
+      *alt_locationid = PSYNC_LOCATIONID_EU;
+    return PSYNC_API_HOST_EU;
+  }
+  return NULL;
+}

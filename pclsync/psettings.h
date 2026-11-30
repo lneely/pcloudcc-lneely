@@ -38,7 +38,12 @@
 
 #define PSYNC_LIB_VERSION "1.5.1"
 
-#define PSYNC_API_HOST "bineapi.pcloud.com"
+#define PSYNC_API_HOST_US "binapi.pcloud.com"
+#define PSYNC_API_HOST_EU "bineapi.pcloud.com"
+#define PSYNC_LOCATIONID_US 1
+#define PSYNC_LOCATIONID_EU 2
+
+#define PSYNC_API_HOST PSYNC_API_HOST_EU
 #define PSYNC_API_PORT 80
 #define PSYNC_API_PORT_SSL 443
 
@@ -237,7 +242,7 @@
 #define PSYNC_MIN_LOCAL_FREE_SPACE ((uint64_t)2048 * 1024 * 1024)
 #define PSYNC_P2P_SYNC_DEFAULT 1
 #define PSYNC_AUTOSTARTFS_DEFAULT 1
-#define PSYNC_LOCATIONID_DEFAULT 2
+#define PSYNC_LOCATIONID_DEFAULT PSYNC_LOCATIONID_EU
 #define PSYNC_IGNORE_PATTERNS_DEFAULT                                          \
   ".DS_Store;\
 .DS_Store?;\

@@ -422,12 +422,106 @@ static void test_bind_meta(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Test 6: pdiff_login_error_action & pdiff_alt_apiserver              */
+/* ------------------------------------------------------------------ */
+
+static void test_login_fallback_helpers(void) {
+    pdiff_login_action_t act;
+    uint32_t loc = 0;
+    const char *alt;
+
+    /* 2237 always retries with plain password */
+    act = pdiff_login_error_action(2237, 1, 1, 1, 0);
+    if (act != PDIFF_LOGIN_ACTION_RETRY_PLAIN)
+        FAIL("login_error_action: 2237", "expected RETRY_PLAIN, got %d", act);
+    else
+        PASS("login_error_action: 2237 -> RETRY_PLAIN");
+
+    /* 2000 after digest login over TLS -> retry with plain password */
+    act = pdiff_login_error_action(2000, 1, 1, 1, 0);
+    if (act != PDIFF_LOGIN_ACTION_RETRY_PLAIN)
+        FAIL("login_error_action: 2000 digest+TLS",
+             "expected RETRY_PLAIN, got %d", act);
+    else
+        PASS("login_error_action: 2000 digest+TLS -> RETRY_PLAIN");
+
+    /* 2000 after digest login WITHOUT TLS -> do NOT downgrade to plaintext */
+    act = pdiff_login_error_action(2000, 1, 1, 0, 0);
+    if (act != PDIFF_LOGIN_ACTION_NONE)
+        FAIL("login_error_action: 2000 digest without TLS",
+             "expected NONE, got %d", act);
+    else
+        PASS("login_error_action: 2000 digest without TLS -> NONE");
+
+    /* 2000 after plain login, first region -> retry alternate region */
+    act = pdiff_login_error_action(2000, 0, 1, 1, 0);
+    if (act != PDIFF_LOGIN_ACTION_RETRY_ALT_REGION)
+        FAIL("login_error_action: 2000 plain first region",
+             "expected RETRY_ALT_REGION, got %d", act);
+    else
+        PASS("login_error_action: 2000 plain first region -> RETRY_ALT_REGION");
+
+    /* 2000 after plain login, alternate region already tried -> give up */
+    act = pdiff_login_error_action(2000, 0, 1, 1, 1);
+    if (act != PDIFF_LOGIN_ACTION_NONE)
+        FAIL("login_error_action: 2000 plain after alt region",
+             "expected NONE, got %d", act);
+    else
+        PASS("login_error_action: 2000 plain after alt region -> NONE");
+
+    /* 2000 from non-user/pass login (e.g. tfa_login or auth token) -> NONE */
+    act = pdiff_login_error_action(2000, 0, 0, 1, 0);
+    if (act != PDIFF_LOGIN_ACTION_NONE)
+        FAIL("login_error_action: 2000 non-userpass",
+             "expected NONE, got %d", act);
+    else
+        PASS("login_error_action: 2000 non-userpass -> NONE");
+
+    /* Unrelated error code (e.g. 2012 bad TFA code) -> NONE */
+    act = pdiff_login_error_action(2012, 1, 1, 1, 0);
+    if (act != PDIFF_LOGIN_ACTION_NONE)
+        FAIL("login_error_action: 2012", "expected NONE, got %d", act);
+    else
+        PASS("login_error_action: 2012 -> NONE");
+
+    /* Alternate API server EU -> US */
+    alt = pdiff_alt_apiserver("bineapi.pcloud.com", &loc);
+    if (!alt || strcmp(alt, "binapi.pcloud.com") != 0 || loc != 1)
+        FAIL("alt_apiserver: EU -> US", "got host=%s loc=%u",
+             alt ? alt : "NULL", (unsigned)loc);
+    else
+        PASS("alt_apiserver: EU -> US (binapi.pcloud.com, id=1)");
+
+    /* Alternate API server US -> EU */
+    alt = pdiff_alt_apiserver("binapi.pcloud.com", &loc);
+    if (!alt || strcmp(alt, "bineapi.pcloud.com") != 0 || loc != 2)
+        FAIL("alt_apiserver: US -> EU", "got host=%s loc=%u",
+             alt ? alt : "NULL", (unsigned)loc);
+    else
+        PASS("alt_apiserver: US -> EU (bineapi.pcloud.com, id=2)");
+
+    /* Unknown / NULL API server -> NULL */
+    alt = pdiff_alt_apiserver("custom.example.com", &loc);
+    if (alt != NULL)
+        FAIL("alt_apiserver: unknown host", "expected NULL, got %s", alt);
+    else
+        PASS("alt_apiserver: unknown host -> NULL");
+
+    alt = pdiff_alt_apiserver(NULL, &loc);
+    if (alt != NULL)
+        FAIL("alt_apiserver: NULL", "expected NULL, got %s", alt);
+    else
+        PASS("alt_apiserver: NULL -> NULL");
+}
+
+/* ------------------------------------------------------------------ */
 int main(void) {
     test_check_active_subscribtion();
     test_extract_meta_folder_flags();
     test_group_results_by_col();
     test_cmp_folderid();
     test_bind_meta();
+    test_login_fallback_helpers();
 
     printf("\n%d passed, %d failed\n", passes, failures);
     return failures ? 1 : 0;
