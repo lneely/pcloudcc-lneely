@@ -63,6 +63,7 @@ public:
   const std::string &get_password();
   const std::string &get_crypto_pass();
   const std::string &get_mount();
+  const std::string &get_region();
 
   // Setters
   void set_trusted_device(bool arg);
@@ -71,6 +72,7 @@ public:
   void set_password(const std::string &arg);
   void set_crypto_pass(const std::string &arg);
   void set_mount(const std::string &arg);
+  void set_region(const std::string &arg);
   void set_savepass(bool s);
   void setupsetup_crypto(bool p);
   void set_newuser(bool p);
@@ -119,6 +121,7 @@ private:
   std::string tfa_code_;    // SENSITIVE, use wipe function
   std::string crypto_pass_; // SENSITIVE, use wipe function
   std::string mount_;
+  std::string region_;
 
 
   bool to_set_mount_;

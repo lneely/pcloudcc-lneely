@@ -303,8 +303,14 @@ static psock_t *get_connected_socket() {
   psync_sql_res *q;
   uint64_t result, userid, luserid, locationid;
   int saveauth, isbusiness, cryptosetup, digest, lid, isFirstLogin;
+  int usessl, used_digest, used_user_pass, tried_alt_region;
+  char orig_apiserver[64];
+  uint32_t orig_locationid;
 
   digest = 1;
+  tried_alt_region = 0;
+  orig_apiserver[0] = 0;
+  orig_locationid = PSYNC_LOCATIONID_DEFAULT;
   pmem_free(PMEM_SUBSYS_SYNC, psync_my_2fa_token);
   auth = user = pass = psync_my_2fa_token = NULL;
   psync_is_business = 0;
@@ -376,8 +382,9 @@ static psock_t *get_connected_socket() {
 
     pstatus_set(PSTATUS_TYPE_AUTH, PSTATUS_AUTH_PROVIDED);
     saveauth = psync_setting_get_bool(_PS(saveauth));
+    usessl = psync_setting_get_bool(_PS(usessl));
 
-    sock = papi_connect(apiserver, psync_setting_get_bool(_PS(usessl)));
+    sock = papi_connect(apiserver, usessl);
 
     if (pdbg_unlikely(!sock)) {
       pstatus_set(PSTATUS_TYPE_ONLINE, PSTATUS_ONLINE_OFFLINE);
@@ -385,6 +392,8 @@ static psock_t *get_connected_socket() {
       continue;
     }
     osversion = pdevice_get_os();
+    used_digest = 0;
+    used_user_pass = 0;
 
     if (psync_my_2fa_token && psync_my_2fa_code_type && psync_my_2fa_code[0]) {
       const char *method = psync_my_2fa_code_type == 1
@@ -405,7 +414,9 @@ static psock_t *get_connected_socket() {
                            PAPI_NUM("os", P_OS_ID)};
       res = papi_send2(sock, method, params);
     } else if (user && pass && pass[0]) {
+      used_user_pass = 1;
       if (digest) {
+        used_digest = 1;
         res = get_userinfo_user_pass(sock, user, pass, osversion, appversion,
                                      deviceid, devicestring);
       } else {
@@ -485,6 +496,7 @@ static psock_t *get_connected_socket() {
 
           locationid = papi_find_result2(cres, "id", PARAM_NUM)->num;
           psync_set_apiserver(binapi, locationid);
+          pmem_free(PMEM_SUBSYS_SYNC, binapi);
         }
 
         psock_close(sock);
@@ -520,6 +532,34 @@ static psock_t *get_connected_socket() {
             psys_sleep_milliseconds(1000);
             continue;
           } else {
+            pdiff_login_action_t action = pdiff_login_error_action(
+                result, used_digest, used_user_pass, usessl, tried_alt_region);
+            if (action == PDIFF_LOGIN_ACTION_RETRY_PLAIN) {
+              pdbg_logf(D_NOTICE,
+                        "digest login returned %lu, retrying with plain password",
+                        (unsigned long)result);
+              digest = 0;
+              continue;
+            }
+            if (action == PDIFF_LOGIN_ACTION_RETRY_ALT_REGION) {
+              uint32_t alt_locationid = PSYNC_LOCATIONID_DEFAULT;
+              const char *alt_host =
+                  pdiff_alt_apiserver(apiserver, &alt_locationid);
+              if (alt_host) {
+                putil_strlcpy(orig_apiserver, apiserver, sizeof(orig_apiserver));
+                orig_locationid = psync_setting_get_uint(_PS(location_id));
+                tried_alt_region = 1;
+                pdbg_logf(D_NOTICE,
+                          "login returned 2000 on %s, retrying on alternate region %s",
+                          apiserver, alt_host);
+                psync_set_apiserver(alt_host, alt_locationid);
+                continue;
+              }
+            }
+            if (tried_alt_region && orig_apiserver[0]) {
+              psync_set_apiserver(orig_apiserver, orig_locationid);
+              tried_alt_region = 0;
+            }
             pstatus_set(PSTATUS_TYPE_AUTH, PSTATUS_AUTH_BADLOGIN);
             pmem_free(PMEM_SUBSYS_SYNC, psync_my_pass);
             psync_my_pass = NULL;

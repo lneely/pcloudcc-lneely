@@ -51,6 +51,7 @@
 #include "pclsync/pdbg.h"
 #include "pclsync/psock.h"
 #include "pclsync/plibs.h"
+#include "pclsync/psettings.h"
 #include "pclsync/psignal.h"
 
 #include "pclsync_lib.h"
@@ -137,6 +138,10 @@ void clib::pclsync_lib::wipe_tfa_code() {
 }
 
 const std::string &clib::pclsync_lib::get_mount() { return mount_; }
+
+const std::string &clib::pclsync_lib::get_region() { return region_; }
+
+void clib::pclsync_lib::set_region(const std::string &arg) { region_ = arg; }
 
 void clib::pclsync_lib::set_trusted_device(bool arg) {
   trusted_device_ = arg;
@@ -480,9 +485,18 @@ static void status_change(pstatus_t *status) {
                           (int)clib::pclsync_lib::get_lib().save_pass_);
     } else {
       std::cout << "registering" << std::endl;
+      const char *reg_host = PSYNC_API_HOST;
+      unsigned int reg_loc = PSYNC_LOCATIONID_DEFAULT;
+      if (clib::pclsync_lib::get_lib().get_region() == "us") {
+        reg_host = PSYNC_API_HOST_US;
+        reg_loc = PSYNC_LOCATIONID_US;
+      } else if (clib::pclsync_lib::get_lib().get_region() == "eu") {
+        reg_host = PSYNC_API_HOST_EU;
+        reg_loc = PSYNC_LOCATIONID_EU;
+      }
       if (psync_register(clib::pclsync_lib::get_lib().get_username().c_str(),
                          clib::pclsync_lib::get_lib().get_password().c_str(), 1,
-                         "bineapi.pcloud.com", 2, &err)) {
+                         reg_host, reg_loc, &err)) {
         std::cout << "both login and registration failed" << std::endl;
         exit(1);
       } else {
@@ -687,6 +701,12 @@ int clib::pclsync_lib::init() {
 
   if (!get_mount().empty()) {
     psync_set_string_setting("fsroot", get_mount().c_str());
+  }
+
+  if (region_ == "us") {
+    psync_set_apiserver(PSYNC_API_HOST_US, PSYNC_LOCATIONID_US);
+  } else if (region_ == "eu") {
+    psync_set_apiserver(PSYNC_API_HOST_EU, PSYNC_LOCATIONID_EU);
   }
 
   const char *cache_size_env = getenv("PCLOUD_CACHE_SIZE");

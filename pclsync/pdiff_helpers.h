@@ -57,4 +57,40 @@ int pdiff_cmp_folderid(const void *ptr1, const void *ptr2);
  */
 int pdiff_bind_meta(psync_sql_res *res, const binresult *meta, int off);
 
+/*
+ * Login error fallback decisions for get_connected_socket().
+ *
+ * PDIFF_LOGIN_ACTION_NONE        — proceed with normal error handling.
+ * PDIFF_LOGIN_ACTION_RETRY_PLAIN — disable digest auth and retry with plain
+ *                                  password (only over TLS or on 2237).
+ * PDIFF_LOGIN_ACTION_RETRY_ALT_REGION — switch to the alternate pCloud region
+ *                                       (EU <-> US) once and retry.
+ */
+typedef enum {
+  PDIFF_LOGIN_ACTION_NONE = 0,
+  PDIFF_LOGIN_ACTION_RETRY_PLAIN = 1,
+  PDIFF_LOGIN_ACTION_RETRY_ALT_REGION = 2
+} pdiff_login_action_t;
+
+/*
+ * pdiff_login_error_action — decide whether a failed login/userinfo response
+ * should immediately retry with plain password or with the alternate region.
+ *
+ * Pure function: no side effects, no I/O.
+ */
+pdiff_login_action_t pdiff_login_error_action(uint64_t result,
+                                              int used_digest,
+                                              int used_user_pass,
+                                              int usessl,
+                                              int tried_alt_region);
+
+/*
+ * pdiff_alt_apiserver — given the current binapi hostname, return the
+ * alternate pCloud region's binapi hostname and write its location ID into
+ * *alt_locationid (if non-NULL).  Returns NULL if current_apiserver is not a
+ * recognized EU/US pCloud binapi host.
+ */
+const char *pdiff_alt_apiserver(const char *current_apiserver,
+                                uint32_t *alt_locationid);
+
 #endif /* PDIFF_HELPERS_H */

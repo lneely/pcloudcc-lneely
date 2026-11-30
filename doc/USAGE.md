@@ -108,6 +108,23 @@ pcloudcc -u example@myemail.com -d --fuse-opts default_permissions,uid=1000,gid=
 
 See `man fuse` for complete list of available options.
 
+### Server Region
+
+By default, `pcloudcc` connects to the EU API server (`bineapi.pcloud.com`) and automatically falls back to the alternate region if login fails on the initial region. You can explicitly select your account's data center with `--region` (or the `PCLOUD_REGION` environment variable):
+
+```bash
+# Connect directly to the US data center
+pcloudcc -u example@myemail.com -p --region us
+
+# Connect directly to the EU data center
+pcloudcc -u example@myemail.com -p --region eu
+
+# Or via environment variable
+PCLOUD_REGION=us pcloudcc -u example@myemail.com -p
+```
+
+Valid values are `eu` (`bineapi.pcloud.com`, location ID `2`) and `us` (`binapi.pcloud.com`, location ID `1`).
+
 ## First Use
 
 Start the service in the foreground using the -p switch to enter your

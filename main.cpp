@@ -25,6 +25,7 @@
   USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
   DAMAGE.
 */
+#include <cctype>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -70,6 +71,7 @@ int main(int argc, char **argv) {
   std::string log_level = "";
   std::string fs_event_log = "";
   std::string fuse_opts = "";
+  std::string region = "";
 
   CLI::App app{"Allowed options"};
   app.set_help_flag("-h,--help", "Show this help message.");
@@ -92,6 +94,8 @@ int main(int argc, char **argv) {
   app.add_option("--log-level", log_level, "Logging level: NONE, ERROR, WARNING, INFO (default), NOTICE, DEBUG.");
   app.add_option("--fs-event-log", fs_event_log, "Path to filesystem events log (default: disabled).");
   app.add_option("-O,--fuse-opts", fuse_opts, "FUSE mount options (e.g., 'allow_other,allow_root').");
+  app.add_option("--region", region, "pCloud server region: eu (default) or us.")
+    ->envname("PCLOUD_REGION");
 
   app.allow_extras();
 
@@ -197,6 +201,17 @@ int main(int argc, char **argv) {
 
     if (app.count("--fuse-opts") > 0 || app.count("-O") > 0) {
       setenv("PCLOUD_FUSE_OPTS", fuse_opts.c_str(), 1);
+    }
+
+    if (!region.empty()) {
+      for (char &c : region) {
+        c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+      }
+      if (region != "eu" && region != "us") {
+        std::cerr << "error: region must be 'eu' or 'us'" << std::endl;
+        return 1;
+      }
+      cc::clibrary::pclsync_lib::get_lib().set_region(region);
     }
 
     cc::clibrary::pclsync_lib::get_lib().newuser_ = newuser;
